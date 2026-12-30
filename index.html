@@ -1,0 +1,1747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Incucyte® SX1 — Live-Cell Imaging Booking Portal</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    /* Animated Live-Cell Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: linear-gradient(120deg, #070d1f 0%, #0f1c3a 52%, #092032 100%);
+      color: #fff;
+      padding: 14px 20px;
+      box-shadow: 0 4px 16px rgba(2, 6, 23, 0.28);
+      overflow: hidden;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    #bioCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0.85;
+    }
+    .topbar-grid-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .scale-bar-widget {
+      position: absolute;
+      right: 16px;
+      bottom: 6px;
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: rgba(167, 243, 208, 0.72);
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      letter-spacing: 0.04em;
+    }
+    .scale-line {
+      width: 34px;
+      height: 2px;
+      background: rgba(167, 243, 208, 0.75);
+      border-left: 1px solid rgba(167, 243, 208, 0.9);
+      border-right: 1px solid rgba(167, 243, 208, 0.9);
+    }
+    .topbar-inner {
+      position: relative;
+      z-index: 2;
+      max-width: 1320px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+
+    .lens-viewport {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #113a4a 0%, #071926 70%, #030b14 100%);
+      border: 2px solid rgba(52, 211, 153, 0.65);
+      box-shadow: 0 0 16px rgba(16, 185, 129, 0.32), inset 0 0 10px rgba(56, 189, 248, 0.25);
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+    .lens-viewport::after {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: linear-gradient(180deg, transparent 42%, rgba(52, 211, 153, 0.38) 50%, transparent 58%);
+      animation: lensScan 4.5s linear infinite;
+    }
+    .lens-viewport.paused::after,
+    .lens-viewport.paused .mini-cell { animation-play-state: paused !important; }
+    @keyframes lensScan {
+      0% { transform: translateY(-60%) rotate(12deg); }
+      100% { transform: translateY(60%) rotate(12deg); }
+    }
+    .mini-cell { position: absolute; border-radius: 50%; filter: blur(0.2px); }
+    .mc-1 {
+      width: 11px; height: 9px;
+      background: rgba(52, 211, 153, 0.78);
+      box-shadow: 0 0 6px #34d399;
+      top: 12px; left: 10px;
+      animation: drift1 5s ease-in-out infinite alternate;
+    }
+    .mc-2 {
+      width: 8px; height: 8px;
+      background: rgba(244, 63, 94, 0.8);
+      box-shadow: 0 0 6px #fb7185;
+      bottom: 11px; right: 11px;
+      animation: drift2 4.2s ease-in-out infinite alternate;
+    }
+    .mc-3 {
+      width: 6px; height: 6px;
+      background: rgba(56, 189, 248, 0.85);
+      box-shadow: 0 0 5px #38bdf8;
+      top: 22px; left: 22px;
+      animation: drift3 3.4s ease-in-out infinite alternate;
+    }
+    @keyframes drift1 { from { transform: translate(0, 0) scale(1); } to { transform: translate(6px, 5px) scale(1.12); } }
+    @keyframes drift2 { from { transform: translate(0, 0); } to { transform: translate(-7px, -4px); } }
+    @keyframes drift3 { from { transform: translate(-4px, 3px); } to { transform: translate(5px, -5px); } }
+
+    .lens-label {
+      position: relative;
+      z-index: 2;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .live-dot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .live-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 6px #34d399;
+      animation: pulseDot 1.8s ease-in-out infinite;
+    }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+    .brand-sub {
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 3px;
+    }
+    .env-pill {
+      background: rgba(56, 189, 248, 0.15);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .horizon-pill {
+      background: rgba(167, 139, 250, 0.18);
+      color: #ddd6fe;
+      border: 1px solid rgba(167, 139, 250, 0.4);
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .topbar-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .user-chip {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #e2e8f0;
+    }
+
+    /* Login Gate Screen */
+    .auth-wrapper {
+      min-height: calc(100vh - 90px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .auth-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      width: 100%;
+      max-width: 440px;
+      padding: 28px;
+    }
+    .auth-card h2 { margin: 0 0 6px; font-size: 20px; }
+    .auth-card p { margin: 0 0 18px; font-size: 13px; color: var(--muted); }
+
+    /* Container & Nav */
+    .container { max-width: 1320px; margin: 0 auto; padding: 20px; }
+    .nav-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--surface);
+      padding: 5px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--surface-2); }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+    .badge-count { background: rgba(255,255,255,0.22); padding: 1px 6px; border-radius: 999px; font-size: 11px; }
+    .tab-btn:not(.active) .badge-count { background: var(--border); color: var(--text); }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-purple { background: var(--purple); color: #fff; }
+    .btn-purple:hover:not(:disabled) { background: #6d28d9; }
+    .btn-outline { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .btn-outline:hover { background: var(--surface-2); }
+    .btn-ghost {
+      background: rgba(15, 23, 42, 0.55);
+      color: #e2e8f0;
+      border-color: rgba(148, 163, 184, 0.35);
+      backdrop-filter: blur(4px);
+    }
+    .btn-ghost:hover { background: rgba(30, 41, 59, 0.9); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover { background: #047857; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+    .btn-full { width: 100%; padding: 11px 14px; font-size: 14px; }
+
+    /* Banners */
+    .alert {
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1px solid;
+    }
+    .alert-warning { background: var(--warning-soft); border-color: #fcd34d; color: #92400e; }
+    .alert-danger { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+    .alert-success { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .alert-info { background: var(--primary-soft); border-color: #93c5fd; color: #1e40af; }
+
+    /* Section Header */
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .section-title { margin: 0; font-size: 16px; font-weight: 700; }
+    .section-sub { font-size: 12px; color: var(--muted); }
+
+    /* 6-Slot Tray Grid */
+    .slots-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+    @media (max-width: 980px) { .slots-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .slots-grid { grid-template-columns: 1fr; } }
+
+    .slot-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 4px solid var(--border);
+    }
+    .slot-card.free { border-top-color: var(--success); }
+    .slot-card.occupied { border-top-color: var(--primary); }
+    .slot-card.maintenance { border-top-color: var(--warning); background: #fffdf7; }
+
+    .slot-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .slot-name { font-weight: 700; font-size: 15px; }
+    .status-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .pill-free { background: var(--success-soft); color: var(--success); }
+    .pill-occupied { background: var(--primary-soft); color: var(--primary); }
+    .pill-maint { background: var(--warning-soft); color: var(--warning); }
+
+    .slot-user { font-size: 14px; font-weight: 600; color: var(--text); }
+    .slot-lab { font-size: 12px; color: var(--muted); }
+    .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .tag {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .progress-wrap { margin-top: 8px; }
+    .progress-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .progress-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); border-radius: 999px; }
+
+    .queue-box {
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: var(--purple-soft);
+      border: 1px solid #ddd6fe;
+      font-size: 11px;
+      color: #5b21b6;
+    }
+    .slot-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid #f1f5f9;
+    }
+
+    /* Timeline */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .timeline-toolbar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface-2);
+    }
+    .timeline-scroll { overflow-x: auto; }
+    .timeline-grid { min-width: 1040px; }
+    .tl-header {
+      display: grid;
+      grid-template-columns: 105px 1fr;
+      border-bottom: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .tl-corner {
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      border-right: 1px solid var(--border);
+    }
+    .tl-days { display: grid; }
+    .tl-day {
+      padding: 6px 1px;
+      text-align: center;
+      font-size: 10px;
+      border-right: 1px solid #f1f5f9;
+      color: var(--muted);
+      line-height: 1.25;
+    }
+    .tl-day.today { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+    .tl-day.beyond-horizon { background: #faf5ff; color: #7c3aed; }
+    .tl-row {
+      display: grid;
+      grid-template-columns: 105px 1fr;
+      border-bottom: 1px solid var(--border);
+      min-height: 54px;
+    }
+    .tl-row:last-child { border-bottom: none; }
+    .tl-slot-label {
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: #fcfcfd;
+    }
+    .tl-track {
+      position: relative;
+      background-image: linear-gradient(to right, #f1f5f9 1px, transparent 1px);
+      cursor: pointer;
+    }
+    .tl-track:hover { background-color: #fafcff; }
+    .tl-today-line {
+      position: absolute;
+      top: 0; bottom: 0;
+      width: 2px;
+      background: rgba(37, 99, 235, 0.45);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .tl-horizon-zone {
+      position: absolute;
+      top: 0; bottom: 0; right: 0;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(124, 58, 237, 0.04),
+        rgba(124, 58, 237, 0.04) 6px,
+        rgba(124, 58, 237, 0.08) 6px,
+        rgba(124, 58, 237, 0.08) 12px
+      );
+      border-left: 2px dashed rgba(124, 58, 237, 0.55);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .tl-bar {
+      position: absolute;
+      top: 8px;
+      bottom: 8px;
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fff;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      z-index: 2;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.18);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tl-bar.mine { background: linear-gradient(90deg, #2563eb, #3b82f6); }
+    .tl-bar.other { background: linear-gradient(90deg, #475569, #64748b); }
+    .tl-bar.upcoming { opacity: 0.92; border: 1px dashed rgba(255,255,255,0.75); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    th {
+      background: var(--surface-2);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Modals & Forms */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+      backdrop-filter: blur(2px);
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 600px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border);
+    }
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-header h3 { margin: 0; font-size: 17px; }
+    .modal-close { border: none; background: transparent; font-size: 20px; cursor: pointer; color: var(--muted); padding: 4px 8px; }
+    .modal-body { padding: 18px 20px; }
+    .modal-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--surface-2);
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 540px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-group label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .form-group input, .form-group select {
+      padding: 9px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: inherit;
+      background: #fff;
+    }
+    .help-text { font-size: 11px; color: var(--muted); }
+    .alt-slots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .inline-link-btn {
+      border: none;
+      background: var(--purple-soft);
+      color: var(--purple);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .log-item {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .log-item:last-child { border-bottom: none; }
+    .log-type { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; display: inline-block; margin-bottom: 4px; }
+
+    .sso-btn {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .sso-btn:hover { background: var(--surface-2); }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-lg);
+      z-index: 80;
+      display: none;
+      max-width: 380px;
+    }
+    .toast.show { display: block; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Animated Top Panel -->
+  <header class="topbar">
+    <canvas id="bioCanvas"></canvas>
+    <div class="topbar-grid-overlay"></div>
+    <div class="scale-bar-widget">
+      <span class="scale-line"></span>
+      <span>100 µm • Phase / GFP / Immune</span>
+    </div>
+
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="lens-viewport" id="lensViewport">
+          <span class="mini-cell mc-1"></span>
+          <span class="mini-cell mc-2"></span>
+          <span class="mini-cell mc-3"></span>
+          <span class="lens-label">SX1</span>
+        </div>
+        <div>
+          <h1>
+            Incucyte® SX1 Booking Portal
+            <span class="live-dot-badge"><span class="live-dot"></span> Live Cell Optics</span>
+          </h1>
+          <div class="brand-sub">
+            <span>Cell & Immunobiology Facility • 6-Slot Incubator</span>
+            <span class="env-pill">37°C • 5% CO₂</span>
+            <span class="horizon-pill" id="advanceHorizonPill">Book up to 1 Month Ahead</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <span class="user-chip hidden" id="loggedInChip">Signed in</span>
+        <button class="btn btn-ghost btn-sm" id="toggleAnimBtn" onclick="toggleBioAnimation()">Pause Cells</button>
+        <button class="btn btn-ghost btn-sm hidden" id="signOutBtn" onclick="signOut()">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: LOGIN GATE -->
+  <section id="authGate" class="auth-wrapper">
+    <div class="auth-card">
+      <div id="configWarning" class="alert alert-warning hidden" style="font-size:12px;">
+        <div>
+          <strong>Setup Required:</strong> Add your Supabase URL and Anon Key inside <code>index.html</code> to connect the shared database.
+        </div>
+      </div>
+
+      <h2>Sign In to Book Incucyte® SX1</h2>
+      <p>Enter your institutional email or Gmail to receive an instant 1-click sign-in link and access the live 6-slot schedule.</p>
+
+      <form onsubmit="sendMagicLink(event)" style="display:grid; gap:10px;">
+        <div class="form-group">
+          <label for="loginEmail">Login Email Address</label>
+          <input type="email" id="loginEmail" required placeholder="name@institute.edu or name@gmail.com" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="magicLinkBtn">
+          Send Sign-In Link to Email
+        </button>
+      </form>
+
+      <div id="loginSentBox" class="alert alert-success hidden" style="margin-top:12px; margin-bottom:0;"></div>
+
+      <div style="text-align:center; font-size:12px; color:var(--muted); margin:16px 0 10px;">
+        — or single sign-on (if enabled by Admin) —
+      </div>
+      <button class="sso-btn" onclick="signInOAuth('azure')">
+        <span style="color:#0078d4; font-weight:800;">❖</span> Continue with Microsoft 365
+      </button>
+      <button class="sso-btn" onclick="signInOAuth('google')">
+        <span style="color:#ea4335; font-weight:800;">G</span> Continue with Google
+      </button>
+    </div>
+  </section>
+
+  <!-- VIEW 2: FIRST-TIME PROFILE COMPLETION -->
+  <section id="profileGate" class="auth-wrapper hidden">
+    <div class="auth-card">
+      <h2>Complete Your Researcher Profile</h2>
+      <p>Before viewing the facility schedule, enter your name and lab group so colleagues know who is using each slot.</p>
+      <form onsubmit="saveFirstProfile(event)" style="display:grid; gap:12px;">
+        <div class="form-group">
+          <label for="profName">Full Name</label>
+          <input type="text" id="profName" required placeholder="e.g., Dr. Elena Conti" />
+        </div>
+        <div class="form-group">
+          <label for="profLab">Lab / PI Group</label>
+          <input type="text" id="profLab" required placeholder="e.g., Immunobiology Lab (Prof. Rossi)" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">Continue to Booking Portal</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- VIEW 3: MAIN APPLICATION -->
+  <main id="mainApp" class="container hidden">
+    <div id="userStatusBanner"></div>
+
+    <div class="nav-bar">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">Live Dashboard & Timeline</button>
+        <button class="tab-btn" data-tab="mybookings" onclick="switchTab('mybookings')">
+          My Bookings <span class="badge-count" id="myBookingsCount">0</span>
+        </button>
+        <button class="tab-btn" data-tab="emails" onclick="switchTab('emails')">
+          Notifications <span class="badge-count" id="notifCount">0</span>
+        </button>
+        <button class="tab-btn hidden" id="adminTabBtn" data-tab="admin" onclick="switchTab('admin')">
+          Admin Panel <span class="badge-count" id="pendingUsersCount">0</span>
+        </button>
+      </div>
+
+      <button class="btn btn-primary" id="newBookingTopBtn" onclick="openBookingModal()">+ New / Pre-Book Slot</button>
+    </div>
+
+    <!-- DASHBOARD -->
+    <section id="tab-dashboard">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">Live 6-Slot Tray Status & Pre-Booking Queue</h2>
+          <div class="section-sub" id="summaryStats">Loading live status...</div>
+        </div>
+      </div>
+      <div class="slots-grid" id="slotsGrid"></div>
+
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">Advance Planning Schedule Timeline</h2>
+          <div class="section-sub">Plan or queue experiments up to <strong>1 month in advance</strong>. Click any bar for details, or click an empty track to pre-book.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="timeline-toolbar">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="shiftTimeline(-30)">◀◀ -1 Mo</button>
+            <button class="btn btn-outline btn-sm" onclick="shiftTimeline(-7)">◀ -7d</button>
+            <button class="btn btn-outline btn-sm" onclick="resetTimeline()">Today</button>
+            <button class="btn btn-outline btn-sm" onclick="shiftTimeline(7)">+7d ▶</button>
+            <button class="btn btn-outline btn-sm" onclick="shiftTimeline(30)">+1 Mo ▶▶</button>
+            <span style="margin-left:6px; display:inline-flex; gap:4px;">
+              <button class="btn btn-outline btn-sm" id="zoom14Btn" onclick="setTimelineDays(14)">14d View</button>
+              <button class="btn btn-primary btn-sm" id="zoom31Btn" onclick="setTimelineDays(31)">31d (1-Month) View</button>
+            </span>
+          </div>
+          <div style="font-size:12px; color:var(--muted); display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <span><strong style="color:var(--primary);">■</strong> Yours</span>
+            <span><strong style="color:#64748b;">■</strong> Others</span>
+            <span><strong style="color:var(--purple);">┆</strong> 1-Mo Start Limit</span>
+            <span id="timelineRangeLabel" style="font-weight:700; color:var(--text);"></span>
+          </div>
+        </div>
+        <div class="timeline-scroll"><div class="timeline-grid" id="timelineGrid"></div></div>
+      </div>
+    </section>
+
+    <!-- MY BOOKINGS -->
+    <section id="tab-mybookings" class="hidden">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">My Active & Queued Pre-Bookings</h2>
+          <div class="section-sub">Manage your active or upcoming runs, end experiments early, or extend runs (max 20 days total).</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Slot</th><th>Schedule & Duration</th><th>Experimental Conditions</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="myBookingsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOTIFICATIONS -->
+    <section id="tab-emails" class="hidden">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">Your Booking Alerts & Waitlist Notifications</h2>
+          <div class="section-sub">Confirmation logs, conflict blocks, and instant alerts when a waitlisted slot frees early.</div>
+        </div>
+      </div>
+      <div class="card" id="emailLogList"></div>
+    </section>
+
+    <!-- ADMIN PANEL -->
+    <section id="tab-admin" class="hidden">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">Facility Admin Controls</h2>
+          <div class="section-sub">Approve trained students, set slot maintenance, and export usage logs.</div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="exportCSV()">⬇ Export Usage CSV</button>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div style="padding:14px 16px; border-bottom:1px solid var(--border); font-weight:700; font-size:14px;">
+          User Training Approvals (New Users Cannot Book Until Approved)
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Researcher</th><th>Email</th><th>Lab / Group</th><th>Training Status</th><th>Action</th></tr></thead>
+            <tbody id="adminUsersBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="padding:14px 16px; border-bottom:1px solid var(--border); font-weight:700; font-size:14px;">
+          Slot Hardware Status & All Active Bookings
+        </div>
+        <div style="padding:14px 16px; display:flex; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border);" id="adminSlotToggles"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Slot</th><th>User</th><th>Dates</th><th>Conditions</th><th>Admin Action</th></tr></thead>
+            <tbody id="adminBookingsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: BOOKING -->
+  <div class="modal-backdrop" id="bookingModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Book or Pre-Book Incucyte® SX1 Slot</h3>
+        <button class="modal-close" onclick="closeModal('bookingModal')">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-info" style="margin-bottom:14px; padding:9px 12px; font-size:12px;">
+          <div>
+            <strong>Pre-Booking & Advance Window:</strong> Queue behind an ongoing run on any of the 6 slots as soon as it frees up (start dates up to <strong id="maxAdvanceDateLabel">—</strong>; max duration 20 days).
+          </div>
+        </div>
+        <div id="conflictBox" class="hidden"></div>
+        <form id="bookingForm" onsubmit="submitBooking(event)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="bkSlot">Tray Slot (1–6)</label>
+              <select id="bkSlot" onchange="validateBookingForm()"></select>
+              <span class="help-text" id="slotWindowSummary">Checking slot availability...</span>
+            </div>
+            <div class="form-group">
+              <label for="bkInterval">Scan Interval (Min 4h)</label>
+              <select id="bkInterval">
+                <option value="4">Every 4 hours</option>
+                <option value="6" selected>Every 6 hours</option>
+                <option value="8">Every 8 hours</option>
+                <option value="12">Every 12 hours</option>
+                <option value="24">Every 24 hours (Daily)</option>
+                <option value="48">Every 48 hours</option>
+              </select>
+              <span class="help-text">Facility policy: 4h minimum interval</span>
+            </div>
+            <div class="form-group">
+              <label for="bkStart">
+                <span>Start Date & Time</span>
+                <button type="button" class="inline-link-btn" onclick="snapToEarliestForSelectedSlot()">Jump to Earliest Open</button>
+              </label>
+              <input type="datetime-local" id="bkStart" required onchange="validateBookingForm()" />
+              <span class="help-text" id="startWindowHint">Max 1 month from today</span>
+            </div>
+            <div class="form-group">
+              <label for="bkEnd">End Date & Time</label>
+              <input type="datetime-local" id="bkEnd" required onchange="validateBookingForm()" />
+              <span class="help-text" id="durationHint">Duration: —</span>
+            </div>
+            <div class="form-group">
+              <label for="bkPlate">Vessel / Plate Type</label>
+              <select id="bkPlate" required>
+                <option value="96-well Plate">96-well Plate</option>
+                <option value="24-well Plate">24-well Plate</option>
+                <option value="12-well Plate">12-well Plate</option>
+                <option value="6-well Plate">6-well Plate</option>
+                <option value="384-well Plate">384-well Plate</option>
+                <option value="35mm Petri Dish">35mm Petri Dish</option>
+                <option value="T-25 Flask">T-25 Flask</option>
+                <option value="T-75 Flask">T-75 Flask</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="bkObjective">Objective Lens</label>
+              <select id="bkObjective" required>
+                <option value="4x">4x Objective</option>
+                <option value="10x" selected>10x Objective</option>
+                <option value="20x">20x Objective</option>
+              </select>
+            </div>
+            <div class="form-group full">
+              <label for="bkChannels">Imaging Mode / Channels</label>
+              <select id="bkChannels" required>
+                <option value="Phase Contrast Only">Phase Contrast Only</option>
+                <option value="Phase + Green">Phase Contrast + Green Fluorescence</option>
+                <option value="Phase + Red">Phase Contrast + Red Fluorescence</option>
+                <option value="Phase + Green + Red">Phase Contrast + Green + Red Fluorescence</option>
+                <option value="Phase + NIR">Phase Contrast + NIR Fluorescence</option>
+              </select>
+            </div>
+            <div class="form-group full">
+              <label for="bkNotes">Experiment Notes / Cell Line (Optional)</label>
+              <input type="text" id="bkNotes" placeholder="e.g., CAR-T cytotoxicity vs. GFP+ tumor spheroids" maxlength="100" />
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('bookingModal')">Cancel</button>
+        <button type="submit" form="bookingForm" class="btn btn-primary" id="confirmBookingBtn">Confirm Booking</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DETAILS -->
+  <div class="modal-backdrop" id="detailsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="detailsTitle">Run Details</h3>
+        <button class="modal-close" onclick="closeModal('detailsModal')">×</button>
+      </div>
+      <div class="modal-body" id="detailsBody"></div>
+      <div class="modal-footer" id="detailsFooter"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // =========================================================================
+    // REPLACE THESE TWO VALUES WITH YOUR SUPABASE PROJECT URL & ANON KEY
+    // =========================================================================
+    const SUPABASE_URL = "https://lqihvqvpxprwjuubfcry.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_llyognVJ9HwdvJEjrm2QMQ_LibjolAd";
+    // =========================================================================
+
+    const isConfigured = SUPABASE_URL.startsWith("https://") && SUPABASE_ANON_KEY !== "YOUR_SUPABASE_ANON_KEY";
+    const sb = isConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+    if (!isConfigured) document.getElementById("configWarning").classList.remove("hidden");
+
+    // ---------- LIVE CELL CANVAS ----------
+    let animRunning = true, animFrameId = null;
+    (function initBioCanvas() {
+      const canvas = document.getElementById("bioCanvas");
+      const ctx = canvas.getContext("2d");
+      const cells = [];
+      function resize() { canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight; }
+      function createCells() {
+        cells.length = 0;
+        const count = Math.max(18, Math.floor(window.innerWidth / 65));
+        for (let i = 0; i < count; i++) {
+          const rType = Math.random();
+          const type = rType < 0.45 ? "phase" : rType < 0.72 ? "gfp" : "immune";
+          const radius = type === "immune" ? (3.5 + Math.random() * 2.5) : (9 + Math.random() * 9);
+          const speed = type === "immune" ? 0.48 : 0.14;
+          cells.push({
+            type, x: Math.random() * (canvas.width || 1200), y: Math.random() * (canvas.height || 90),
+            vx: (Math.random() - 0.5) * speed * 2, vy: (Math.random() - 0.5) * speed * 2,
+            r: radius, phaseOffset: Math.random() * Math.PI * 2, aspect: 0.75 + Math.random() * 0.4, angle: Math.random() * Math.PI
+          });
+        }
+      }
+      function draw(t) {
+        if (!animRunning) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const c of cells) {
+          c.x += c.vx; c.y += c.vy; c.angle += c.type === "immune" ? 0.015 : 0.002;
+          if (c.x < -25) c.x = canvas.width + 25; if (c.x > canvas.width + 25) c.x = -25;
+          if (c.y < -25) c.y = canvas.height + 25; if (c.y > canvas.height + 25) c.y = -25;
+          const pulse = 1 + 0.06 * Math.sin(t * 0.002 + c.phaseOffset);
+          ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.angle); ctx.scale(1, c.aspect);
+          if (c.type === "phase") {
+            ctx.beginPath(); ctx.arc(0, 0, c.r * pulse, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(148, 163, 184, 0.09)"; ctx.fill();
+            ctx.lineWidth = 1.1; ctx.strokeStyle = "rgba(226, 232, 240, 0.24)"; ctx.stroke();
+            ctx.beginPath(); ctx.arc(c.r * 0.15, 0, c.r * 0.34, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(148, 163, 184, 0.22)"; ctx.fill();
+          } else if (c.type === "gfp") {
+            const g = ctx.createRadialGradient(0, 0, c.r * 0.1, 0, 0, c.r * 1.4);
+            g.addColorStop(0, "rgba(52, 211, 153, 0.42)"); g.addColorStop(0.6, "rgba(16, 185, 129, 0.16)"); g.addColorStop(1, "rgba(16, 185, 129, 0)");
+            ctx.beginPath(); ctx.arc(0, 0, c.r * 1.4 * pulse, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+            ctx.beginPath(); ctx.arc(0, 0, c.r * pulse, 0, Math.PI * 2); ctx.strokeStyle = "rgba(110, 231, 183, 0.38)"; ctx.lineWidth = 1; ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.arc(0, 0, c.r * 1.8, 0, Math.PI * 2); ctx.fillStyle = "rgba(56, 189, 248, 0.14)"; ctx.fill();
+            ctx.beginPath(); ctx.arc(0, 0, c.r * pulse, 0, Math.PI * 2); ctx.fillStyle = "rgba(244, 63, 94, 0.52)"; ctx.fill();
+            ctx.strokeStyle = "rgba(253, 164, 175, 0.65)"; ctx.lineWidth = 0.8; ctx.stroke();
+          }
+          ctx.restore();
+        }
+        animFrameId = requestAnimationFrame(draw);
+      }
+      window.addEventListener("resize", resize);
+      resize(); createCells();
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        animRunning = false; document.getElementById("lensViewport").classList.add("paused");
+        document.getElementById("toggleAnimBtn").textContent = "Play Cells";
+      } else { animFrameId = requestAnimationFrame(draw); }
+      window.toggleBioAnimation = function() {
+        animRunning = !animRunning;
+        const lens = document.getElementById("lensViewport"), btn = document.getElementById("toggleAnimBtn");
+        if (animRunning) { lens.classList.remove("paused"); btn.textContent = "Pause Cells"; animFrameId = requestAnimationFrame(draw); }
+        else { lens.classList.add("paused"); btn.textContent = "Play Cells"; if (animFrameId) cancelAnimationFrame(animFrameId); }
+      };
+    })();
+
+    // ---------- UTILITIES ----------
+    const DAY_MS = 86400000, HOUR_MS = 3600000, MAX_DAYS = 20;
+    function addCalendarMonth(date) { const d = new Date(date.getTime()), od = d.getDate(); d.setMonth(d.getMonth() + 1); if (d.getDate() !== od) d.setDate(0); return d; }
+    function subtractCalendarMonth(date) { const d = new Date(date.getTime()), od = d.getDate(); d.setMonth(d.getMonth() - 1); if (d.getDate() !== od) d.setDate(0); return d; }
+    function getMaxAdvanceStartMs() { const d = addCalendarMonth(new Date()); d.setHours(23, 59, 59, 999); return d.getTime(); }
+    function escapeHtml(s) { return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+    function toInputLocal(ms) {
+      const d = new Date(ms), p = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+    function fmtShortDate(ms) { return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" }); }
+    function fmtFullDate(ms) { return new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
+    function fmtDateTime(ms) { return new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+    function fmtRemaining(ms) {
+      if (ms <= 0) return "Ending now";
+      const d = Math.floor(ms / DAY_MS), h = Math.floor((ms % DAY_MS) / HOUR_MS);
+      return d > 0 ? `${d}d ${h}h left` : `${h}h left`;
+    }
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.add("show");
+      clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 3800);
+    }
+
+    // ---------- APP STATE ----------
+    let currentSession = null;
+    let currentProfile = null;
+    let profilesMap = {};
+    let slots = [];
+    let bookings = [];
+    let waitlist = [];
+    let notifications = [];
+    let timelineOffsetDays = -2;
+    let timelineDaysVisible = 31;
+    let realtimeSub = null;
+
+    // ---------- AUTH ----------
+    async function sendMagicLink(e) {
+      e.preventDefault();
+      if (!sb) return showToast("Please configure Supabase keys in index.html first.");
+      const email = document.getElementById("loginEmail").value.trim();
+      const btn = document.getElementById("magicLinkBtn");
+      btn.disabled = true; btn.textContent = "Sending...";
+      const { error } = await sb.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: window.location.origin + window.location.pathname }
+      });
+      btn.disabled = false; btn.textContent = "Send Sign-In Link to Email";
+      const box = document.getElementById("loginSentBox");
+      if (error) {
+        box.className = "alert alert-danger";
+        box.textContent = error.message;
+      } else {
+        box.className = "alert alert-success";
+        box.innerHTML = `<div><strong>Check your inbox!</strong> We sent a 1-click sign-in link to <strong>${escapeHtml(email)}</strong>.</div>`;
+      }
+      box.classList.remove("hidden");
+    }
+
+    async function signInOAuth(provider) {
+      if (!sb) return showToast("Please configure Supabase keys in index.html first.");
+      const { error } = await sb.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: window.location.origin + window.location.pathname }
+      });
+      if (error) showToast(error.message);
+    }
+
+    async function signOut() {
+      if (sb) await sb.auth.signOut();
+      location.reload();
+    }
+
+    async function saveFirstProfile(e) {
+      e.preventDefault();
+      const fullName = document.getElementById("profName").value.trim();
+      const labName = document.getElementById("profLab").value.trim();
+      const { error } = await sb.rpc("update_my_profile", { p_full_name: fullName, p_lab_name: labName });
+      if (error) return showToast("Error saving profile: " + error.message);
+      await loadAllData();
+    }
+
+    // ---------- DATA LOADING & REALTIME ----------
+    async function initAuthAndLoad() {
+      if (!sb) return;
+      const { data: { session } } = await sb.auth.getSession();
+      handleSession(session);
+      sb.auth.onAuthStateChange((_event, session) => handleSession(session));
+    }
+
+    async function handleSession(session) {
+      currentSession = session;
+      if (!session) {
+        document.getElementById("authGate").classList.remove("hidden");
+        document.getElementById("profileGate").classList.add("hidden");
+        document.getElementById("mainApp").classList.add("hidden");
+        document.getElementById("signOutBtn").classList.add("hidden");
+        document.getElementById("loggedInChip").classList.add("hidden");
+        return;
+      }
+
+      document.getElementById("authGate").classList.add("hidden");
+      document.getElementById("signOutBtn").classList.remove("hidden");
+      document.getElementById("loggedInChip").classList.remove("hidden");
+
+      await loadAllData();
+      if (!realtimeSub) {
+        realtimeSub = sb.channel("incucyte-live")
+          .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, loadAllData)
+          .on("postgres_changes", { event: "*", schema: "public", table: "slots" }, loadAllData)
+          .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, loadAllData)
+          .on("postgres_changes", { event: "*", schema: "public", table: "waitlist" }, loadAllData)
+          .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, loadAllData)
+          .subscribe();
+      }
+    }
+
+    async function loadAllData() {
+      if (!currentSession) return;
+      const uid = currentSession.user.id;
+
+      const [pRes, sRes, bRes, wRes, nRes] = await Promise.all([
+        sb.from("profiles").select("*"),
+        sb.from("slots").select("*").order("id"),
+        sb.from("bookings").select("*").eq("status", "active"),
+        sb.from("waitlist").select("*"),
+        sb.from("notifications").select("*").eq("user_id", uid).order("created_at", { ascending: false })
+      ]);
+
+      if (pRes.error || sRes.error || bRes.error) {
+        return showToast("Database error: " + (pRes.error?.message || sRes.error?.message || bRes.error?.message));
+      }
+
+      profilesMap = {};
+      (pRes.data || []).forEach(p => { profilesMap[p.id] = p; });
+      currentProfile = profilesMap[uid];
+
+      if (!currentProfile || !currentProfile.full_name) {
+        document.getElementById("profileGate").classList.remove("hidden");
+        document.getElementById("mainApp").classList.add("hidden");
+        return;
+      }
+
+      document.getElementById("profileGate").classList.add("hidden");
+      document.getElementById("mainApp").classList.remove("hidden");
+      document.getElementById("loggedInChip").textContent = `${currentProfile.full_name} (${currentProfile.role === "admin" ? "Admin" : "User"})`;
+
+      slots = sRes.data || [];
+      bookings = (bRes.data || []).map(b => ({
+        ...b,
+        start: new Date(b.start_time).getTime(),
+        end: new Date(b.end_time).getTime()
+      }));
+      waitlist = wRes.data || [];
+      notifications = nRes.data || [];
+
+      renderAll();
+    }
+
+    async function addNotification(type, subject, body) {
+      if (!currentProfile) return;
+      await sb.from("notifications").insert({ user_id: currentProfile.id, type, subject, body });
+    }
+
+    // ---------- HELPERS ----------
+    function getProfile(uid) { return profilesMap[uid] || { full_name: "Researcher", lab_name: "", email: "" }; }
+    function getCurrentRunForSlot(slotId) { const now = Date.now(); return bookings.find(b => b.slot_id === slotId && b.start <= now && b.end > now); }
+    function getQueuedRunsForSlot(slotId) { const now = Date.now(); return bookings.filter(b => b.slot_id === slotId && b.start > now).sort((a, b) => a.start - b.start); }
+    function findConflicts(slotId, startMs, endMs, excludeId = null) {
+      return bookings.filter(b => b.id !== excludeId && b.slot_id === Number(slotId) && b.start < endMs && b.end > startMs);
+    }
+    function findFreeSlotsForRange(startMs, endMs) {
+      return slots.filter(s => !s.maintenance && findConflicts(s.id, startMs, endMs).length === 0).map(s => s.id);
+    }
+    function findEarliestOpenStart(slotId, durationMs, afterMs = null) {
+      const slot = slots.find(s => s.id === Number(slotId));
+      if (!slot || slot.maintenance) return null;
+      const minBase = Math.max(Date.now(), afterMs || Date.now());
+      const rounded = new Date(minBase);
+      rounded.setMinutes(0, 0, 0);
+      if (rounded.getTime() < minBase) rounded.setTime(rounded.getTime() + HOUR_MS);
+      let candidate = rounded.getTime();
+      const runs = bookings.filter(b => b.slot_id === Number(slotId)).sort((a, b) => a.start - b.start);
+      for (const b of runs) {
+        if (b.end <= candidate) continue;
+        if (candidate + durationMs <= b.start) break;
+        candidate = Math.max(candidate, b.end);
+      }
+      return candidate;
+    }
+    function isWaitlisted(slotId) { return waitlist.some(w => w.slot_id === slotId && w.user_id === currentProfile.id); }
+
+    async function toggleWaitlist(slotId) {
+      if (!currentProfile.is_trained && currentProfile.role !== "admin") return showToast("Training approval required first.");
+      if (isWaitlisted(slotId)) {
+        await sb.from("waitlist").delete().eq("slot_id", slotId).eq("user_id", currentProfile.id);
+        showToast(`Removed from Slot ${slotId} waitlist.`);
+      } else {
+        await sb.from("waitlist").insert({ slot_id: slotId, user_id: currentProfile.id });
+        await addNotification("Waitlist Joined", `Waitlist Active: Slot ${slotId}`, `You will be alerted if Slot ${slotId} frees early.`);
+        showToast(`Subscribed to early-release alerts for Slot ${slotId}!`);
+      }
+      await loadAllData();
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+      ["dashboard", "mybookings", "emails", "admin"].forEach(id => document.getElementById(`tab-${id}`).classList.toggle("hidden", id !== tabId));
+      renderAll();
+    }
+
+    // ---------- RENDERING ----------
+    function renderAll() {
+      if (!currentProfile) return;
+      const maxStartMs = getMaxAdvanceStartMs();
+      document.getElementById("advanceHorizonPill").textContent = `Book up to ${fmtShortDate(maxStartMs)} (1 Mo Ahead)`;
+
+      const isAdmin = currentProfile.role === "admin";
+      const canBook = currentProfile.is_trained || isAdmin;
+      document.getElementById("adminTabBtn").classList.toggle("hidden", !isAdmin);
+
+      const banner = document.getElementById("userStatusBanner");
+      const newBtn = document.getElementById("newBookingTopBtn");
+      if (!canBook) {
+        banner.innerHTML = `<div class="alert alert-warning"><div><strong>Training Approval Pending:</strong> You can view live availability, but booking is locked until the Facility Admin approves your Incucyte SX1 training.</div></div>`;
+        newBtn.disabled = true;
+      } else {
+        banner.innerHTML = "";
+        newBtn.disabled = false;
+      }
+
+      document.getElementById("myBookingsCount").textContent = bookings.filter(b => b.user_id === currentProfile.id).length;
+      document.getElementById("notifCount").textContent = notifications.length;
+      document.getElementById("pendingUsersCount").textContent = Object.values(profilesMap).filter(u => !u.is_trained && u.role !== "admin").length;
+
+      renderSlotCards();
+      renderTimeline();
+      renderMyBookings();
+      renderNotifications();
+      if (isAdmin) renderAdminPanel();
+    }
+
+    function renderSlotCards() {
+      const now = Date.now(), maxStartMs = getMaxAdvanceStartMs();
+      const canBook = currentProfile.is_trained || currentProfile.role === "admin";
+      let occupiedCount = 0;
+
+      document.getElementById("slotsGrid").innerHTML = slots.map(slot => {
+        if (slot.maintenance) {
+          return `<div class="slot-card maintenance"><div><div class="slot-top"><span class="slot-name">Slot ${slot.id}</span><span class="status-pill pill-maint">Maintenance</span></div><p style="font-size:13px;color:#92400e;margin:10px 0 0;">Temporarily offline for maintenance.</p></div><div class="slot-actions"><span style="font-size:12px;color:var(--muted);">Unavailable</span></div></div>`;
+        }
+        const run = getCurrentRunForSlot(slot.id);
+        const queued = getQueuedRunsForSlot(slot.id);
+        const earliest = findEarliestOpenStart(slot.id, 3 * DAY_MS);
+        const canPreBook = earliest && (earliest <= maxStartMs || currentProfile.role === "admin");
+        const queueHtml = queued.length ? `<div class="queue-box"><strong>Queued (${queued.length}):</strong> ${queued.map(q => `${escapeHtml(getProfile(q.user_id).full_name.split(" ").slice(-1)[0])} (${fmtShortDate(q.start)}–${fmtShortDate(q.end)})`).join(" • ")}</div>` : "";
+
+        if (run) {
+          occupiedCount++;
+          const owner = getProfile(run.user_id);
+          const pct = Math.round((Math.min(run.end - run.start, Math.max(0, now - run.start)) / Math.max(1, run.end - run.start)) * 100);
+          const isMine = run.user_id === currentProfile.id;
+          return `
+            <div class="slot-card occupied">
+              <div>
+                <div class="slot-top"><span class="slot-name">Slot ${slot.id} ${isMine ? "• (Yours)" : ""}</span><span class="status-pill pill-occupied">Running</span></div>
+                <div style="margin-top:8px;">
+                  <div class="slot-user">${escapeHtml(owner.full_name)}</div>
+                  <div class="slot-lab">${escapeHtml(owner.lab_name)}</div>
+                  <div class="tags">
+                    <span class="tag">${escapeHtml(run.plate_type)}</span>
+                    <span class="tag">${escapeHtml(run.objective)}</span>
+                    <span class="tag">${escapeHtml(run.channels)}</span>
+                    <span class="tag">Every ${run.scan_interval_hours}h</span>
+                  </div>
+                </div>
+                <div class="progress-wrap">
+                  <div class="progress-meta"><span>Frees ${fmtDateTime(run.end)}</span><strong>${fmtRemaining(run.end - now)}</strong></div>
+                  <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+                </div>
+                ${queueHtml}
+              </div>
+              <div class="slot-actions">
+                <button class="btn btn-outline btn-sm" onclick="openDetails('${run.id}')">Details</button>
+                ${canBook && canPreBook ? `<button class="btn btn-purple btn-sm" onclick="openBookingModal(${slot.id}, ${earliest})">Pre-Book Next (${fmtShortDate(earliest)})</button>` : ""}
+                ${!isMine && canBook ? `<button class="btn btn-outline btn-sm" onclick="toggleWaitlist(${slot.id})">${isWaitlisted(slot.id) ? "🔔 Waitlisted" : "🔔 Waitlist"}</button>` : ""}
+              </div>
+            </div>`;
+        }
+        const nextRun = queued[0];
+        return `
+          <div class="slot-card free">
+            <div>
+              <div class="slot-top"><span class="slot-name">Slot ${slot.id}</span><span class="status-pill pill-free">Available Now</span></div>
+              <p style="font-size:13px;color:var(--muted);margin:12px 0 4px;">Ready for microplates, Petri dishes, or flasks.</p>
+              ${nextRun ? `<div style="font-size:12px;color:var(--warning);font-weight:600;">Next booked run starts ${fmtShortDate(nextRun.start)} (${escapeHtml(getProfile(nextRun.user_id).full_name)})</div>` : `<div style="font-size:12px;color:var(--success);font-weight:600;">Open across the 1-month advance window</div>`}
+              ${queued.length > 1 ? queueHtml : ""}
+            </div>
+            <div class="slot-actions">
+              <button class="btn btn-success btn-sm" ${!canBook ? "disabled" : ""} onclick="openBookingModal(${slot.id})">+ Book Slot ${slot.id}</button>
+            </div>
+          </div>`;
+      }).join("");
+
+      const freeCount = 6 - occupiedCount - slots.filter(s => s.maintenance).length;
+      document.getElementById("summaryStats").textContent = freeCount === 0
+        ? `All 6 slots are currently occupied — use "Pre-Book Next" on any slot to queue behind an active run.`
+        : `${occupiedCount} of 6 slots currently occupied • ${freeCount} available right now`;
+    }
+
+    function shiftTimeline(days) { timelineOffsetDays += days; renderTimeline(); }
+    function resetTimeline() { timelineOffsetDays = -2; renderTimeline(); }
+    function setTimelineDays(days) { timelineDaysVisible = days; renderTimeline(); }
+
+    function renderTimeline() {
+      const daysVisible = timelineDaysVisible;
+      document.getElementById("zoom14Btn").className = daysVisible === 14 ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm";
+      document.getElementById("zoom31Btn").className = daysVisible === 31 ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm";
+
+      const now = new Date();
+      const baseMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const windowStart = baseMidnight + timelineOffsetDays * DAY_MS;
+      const windowEnd = windowStart + daysVisible * DAY_MS;
+      const totalWindow = windowEnd - windowStart;
+      const maxAdvanceStartMs = getMaxAdvanceStartMs();
+
+      document.getElementById("timelineRangeLabel").textContent = `${fmtShortDate(windowStart)} – ${fmtShortDate(windowEnd - DAY_MS)}`;
+
+      let daysHtml = "";
+      for (let i = 0; i < daysVisible; i++) {
+        const d = new Date(windowStart + i * DAY_MS), dMs = d.getTime();
+        daysHtml += `<div class="tl-day ${dMs === baseMidnight ? "today" : ""} ${dMs > maxAdvanceStartMs ? "beyond-horizon" : ""}"><div>${d.toLocaleDateString(undefined, { weekday: "narrow" })}</div><div>${d.getDate()}</div></div>`;
+      }
+
+      const nowPct = ((Date.now() - windowStart) / totalWindow) * 100;
+      const horizonPct = ((maxAdvanceStartMs - windowStart) / totalWindow) * 100;
+
+      const rowsHtml = slots.map(slot => {
+        const bars = bookings.filter(b => b.slot_id === slot.id).map(b => {
+          if (b.end <= windowStart || b.start >= windowEnd) return "";
+          const cStart = Math.max(b.start, windowStart), cEnd = Math.min(b.end, windowEnd);
+          const left = ((cStart - windowStart) / totalWindow) * 100, width = Math.max(1.6, ((cEnd - cStart) / totalWindow) * 100);
+          const owner = getProfile(b.user_id);
+          return `<div class="tl-bar ${b.user_id === currentProfile.id ? "mine" : "other"} ${b.start > Date.now() ? "upcoming" : ""}" style="left:${left}%;width:${width}%;" onclick="event.stopPropagation();openDetails('${b.id}')">${escapeHtml(owner.full_name.split(" ").slice(-1)[0])} • ${escapeHtml(b.plate_type)} (${b.scan_interval_hours}h)</div>`;
+        }).join("");
+
+        return `<div class="tl-row"><div class="tl-slot-label"><span>Slot ${slot.id}</span>${slot.maintenance ? `<span style="font-size:10px;color:var(--warning);">Maint.</span>` : ""}</div><div class="tl-track" style="background-size:calc(100% / ${daysVisible}) 100%;" onclick="handleTrackClick(event,${slot.id},${windowStart},${totalWindow})">${horizonPct < 100 ? `<div class="tl-horizon-zone" style="left:${Math.max(0, horizonPct)}%;"></div>` : ""}${nowPct >= 0 && nowPct <= 100 ? `<div class="tl-today-line" style="left:${nowPct}%;"></div>` : ""}${bars}</div></div>`;
+      }).join("");
+
+      document.getElementById("timelineGrid").innerHTML = `<div class="tl-header"><div class="tl-corner">Tray Slot</div><div class="tl-days" style="grid-template-columns:repeat(${daysVisible},1fr);">${daysHtml}</div></div>${rowsHtml}`;
+    }
+
+    function handleTrackClick(event, slotId, windowStart, totalWindow) {
+      if (!currentProfile.is_trained && currentProfile.role !== "admin") return showToast("Training approval required before booking.");
+      const rect = event.currentTarget.getBoundingClientRect();
+      const clicked = new Date(windowStart + Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * totalWindow);
+      clicked.setHours(9, 0, 0, 0);
+      openBookingModal(slotId, clicked.getTime());
+    }
+
+    function renderMyBookings() {
+      const list = bookings.filter(b => b.user_id === currentProfile.id).sort((a, b) => a.start - b.start);
+      const tbody = document.getElementById("myBookingsBody");
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:26px;">You have no active or queued pre-bookings.</td></tr>`;
+        return;
+      }
+      const now = Date.now();
+      tbody.innerHTML = list.map(b => {
+        const running = b.start <= now && b.end > now;
+        return `<tr><td><strong>Slot ${b.slot_id}</strong></td><td><div>${fmtDateTime(b.start)} → ${fmtDateTime(b.end)}</div><div style="font-size:11px;color:var(--muted);">${((b.end - b.start) / DAY_MS).toFixed(1)} days</div></td><td><div class="tags" style="margin-top:0;"><span class="tag">${escapeHtml(b.plate_type)}</span><span class="tag">${escapeHtml(b.objective)}</span><span class="tag">${escapeHtml(b.channels)}</span><span class="tag">Every ${b.scan_interval_hours}h</span></div></td><td><span class="status-pill ${running ? "pill-occupied" : "pill-free"}">${running ? "Running" : "Pre-Booked"}</span></td><td><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-outline btn-sm" onclick="extendBooking('${b.id}',2)">+2 Days</button><button class="btn btn-danger btn-sm" onclick="endBookingEarly('${b.id}')">${running ? "End Run Early" : "Cancel"}</button></div></td></tr>`;
+      }).join("");
+    }
+
+    function renderNotifications() {
+      const el = document.getElementById("emailLogList");
+      if (!notifications.length) {
+        el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted);">No notifications yet.</div>`;
+        return;
+      }
+      el.innerHTML = notifications.map(n => `
+        <div class="log-item">
+          <div>
+            <span class="log-type" style="background:#eff6ff;color:#1d4ed8;">${escapeHtml(n.type)}</span>
+            <div style="font-weight:700;font-size:14px;">${escapeHtml(n.subject)}</div>
+            <div style="font-size:13px;color:#334155;">${escapeHtml(n.body)}</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);white-space:nowrap;">${fmtDateTime(new Date(n.created_at).getTime())}</div>
+        </div>`).join("");
+    }
+
+    function renderAdminPanel() {
+      const users = Object.values(profilesMap).filter(u => u.role !== "admin").sort((a, b) => a.is_trained - b.is_trained);
+      document.getElementById("adminUsersBody").innerHTML = users.map(u => `
+        <tr>
+          <td><strong>${escapeHtml(u.full_name || "(Pending profile)")}</strong></td>
+          <td>${escapeHtml(u.email)}</td>
+          <td>${escapeHtml(u.lab_name || "—")}</td>
+          <td><span class="status-pill ${u.is_trained ? "pill-free" : "pill-maint"}">${u.is_trained ? "Trained / Approved" : "Pending Training"}</span></td>
+          <td><button class="btn ${u.is_trained ? "btn-outline" : "btn-success"} btn-sm" onclick="toggleTraining('${u.id}', ${!u.is_trained})">${u.is_trained ? "Revoke Access" : "Approve Training"}</button></td>
+        </tr>`).join("");
+
+      document.getElementById("adminSlotToggles").innerHTML = slots.map(s => `
+        <button class="btn ${s.maintenance ? "btn-danger" : "btn-outline"} btn-sm" onclick="toggleSlotMaint(${s.id}, ${!s.maintenance})">
+          Slot ${s.id}: ${s.maintenance ? "Maintenance (Click to Enable)" : "Online"}
+        </button>`).join("");
+
+      document.getElementById("adminBookingsBody").innerHTML = [...bookings].sort((a, b) => a.start - b.start).map(b => `
+        <tr>
+          <td><strong>Slot ${b.slot_id}</strong></td>
+          <td>${escapeHtml(getProfile(b.user_id).full_name)}</td>
+          <td>${fmtShortDate(b.start)} → ${fmtShortDate(b.end)}</td>
+          <td>${escapeHtml(b.plate_type)} • ${escapeHtml(b.objective)} • ${b.scan_interval_hours}h</td>
+          <td><button class="btn btn-danger btn-sm" onclick="endBookingEarly('${b.id}', true)">Admin Cancel</button></td>
+        </tr>`).join("");
+    }
+
+    // ---------- BOOKING MODAL ----------
+    function populateSlotDropdown(selectedSlotId) {
+      const sel = document.getElementById("bkSlot");
+      sel.innerHTML = slots.map(s => {
+        if (s.maintenance) return `<option value="${s.id}">Slot ${s.id} — Maintenance</option>`;
+        const cur = getCurrentRunForSlot(s.id), earliest = findEarliestOpenStart(s.id, 3 * DAY_MS);
+        return `<option value="${s.id}">${cur ? `Slot ${s.id} — Busy now (Free ${fmtShortDate(earliest)})` : `Slot ${s.id} — Available Now`}</option>`;
+      }).join("");
+      sel.value = String(selectedSlotId);
+    }
+
+    function openBookingModal(slotId = null, startMs = null) {
+      if (!currentProfile.is_trained && currentProfile.role !== "admin") return showToast("Training approval required.");
+      let targetSlot = slotId, targetStart = startMs;
+      if (!targetSlot) {
+        const free = slots.find(s => !s.maintenance && !getCurrentRunForSlot(s.id));
+        if (free) targetSlot = free.id;
+        else {
+          let best = 1, bestT = Infinity;
+          slots.forEach(s => { if (!s.maintenance) { const t = findEarliestOpenStart(s.id, 5 * DAY_MS); if (t && t < bestT) { bestT = t; best = s.id; } } });
+          targetSlot = best; targetStart = bestT;
+        }
+      }
+      if (!targetStart) {
+        if (getCurrentRunForSlot(targetSlot)) targetStart = findEarliestOpenStart(targetSlot, 5 * DAY_MS);
+        else { const d = new Date(Date.now() + HOUR_MS); d.setMinutes(0, 0, 0); targetStart = d.getTime(); }
+      }
+
+      document.getElementById("maxAdvanceDateLabel").textContent = fmtFullDate(getMaxAdvanceStartMs());
+      populateSlotDropdown(targetSlot);
+      document.getElementById("bkStart").value = toInputLocal(targetStart);
+      document.getElementById("bkEnd").value = toInputLocal(targetStart + 7 * DAY_MS);
+      document.getElementById("bkNotes").value = "";
+      document.getElementById("bookingModal").classList.add("open");
+      validateBookingForm();
+    }
+
+    function snapToEarliestForSelectedSlot() {
+      const slotId = Number(document.getElementById("bkSlot").value);
+      const s = new Date(document.getElementById("bkStart").value).getTime();
+      const e = new Date(document.getElementById("bkEnd").value).getTime();
+      const dur = (!isNaN(s) && !isNaN(e) && e > s) ? (e - s) : 7 * DAY_MS;
+      const earliest = findEarliestOpenStart(slotId, dur);
+      if (!earliest) return showToast(`Slot ${slotId} is under maintenance.`);
+      document.getElementById("bkStart").value = toInputLocal(earliest);
+      document.getElementById("bkEnd").value = toInputLocal(earliest + dur);
+      validateBookingForm();
+    }
+
+    function queueAfterRun(slotId, newStartMs, durMs) {
+      document.getElementById("bkSlot").value = String(slotId);
+      document.getElementById("bkStart").value = toInputLocal(newStartMs);
+      document.getElementById("bkEnd").value = toInputLocal(newStartMs + durMs);
+      validateBookingForm();
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    function validateBookingForm() {
+      const isAdmin = currentProfile.role === "admin";
+      const slotId = Number(document.getElementById("bkSlot").value);
+      const startMs = new Date(document.getElementById("bkStart").value).getTime();
+      const endMs = new Date(document.getElementById("bkEnd").value).getTime();
+      const conflictBox = document.getElementById("conflictBox"), confirmBtn = document.getElementById("confirmBookingBtn");
+      const curRun = getCurrentRunForSlot(slotId), queued = getQueuedRunsForSlot(slotId);
+
+      document.getElementById("slotWindowSummary").textContent = curRun
+        ? `Occupied until ${fmtShortDate(curRun.end)}${queued.length ? ` (+${queued.length} queued)` : ""}. Pre-booking allowed after it frees.`
+        : `Currently free${queued.length ? ` (next run ${fmtShortDate(queued[0].start)})` : ""}.`;
+
+      conflictBox.classList.add("hidden"); confirmBtn.disabled = false;
+      if (isNaN(startMs) || isNaN(endMs) || endMs <= startMs) {
+        document.getElementById("durationHint").textContent = "End time must be after start time.";
+        confirmBtn.disabled = true; return;
+      }
+
+      const durMs = endMs - startMs, days = durMs / DAY_MS, maxStartMs = getMaxAdvanceStartMs();
+      document.getElementById("durationHint").textContent = `Duration: ${days.toFixed(1)} days (Max policy: ${MAX_DAYS} days)`;
+      document.getElementById("startWindowHint").textContent = `Bookable up to ${fmtFullDate(maxStartMs)}`;
+
+      if (startMs < Date.now() - 2 * HOUR_MS && !isAdmin) {
+        conflictBox.className = "alert alert-danger";
+        conflictBox.innerHTML = `<div><strong>Start Time in the Past:</strong> Please choose a current or upcoming start time.</div>`;
+        conflictBox.classList.remove("hidden"); confirmBtn.disabled = true; return;
+      }
+      if (startMs > maxStartMs && !isAdmin) {
+        const unlock = subtractCalendarMonth(new Date(startMs));
+        conflictBox.className = "alert alert-danger";
+        conflictBox.innerHTML = `<div><strong>Too Far in Advance (1-Month Rule):</strong> Booking for <strong>${fmtFullDate(startMs)}</strong> opens on <strong>${fmtFullDate(unlock.getTime())}</strong> (today's furthest start is ${fmtFullDate(maxStartMs)}).</div>`;
+        conflictBox.classList.remove("hidden"); confirmBtn.disabled = true; return;
+      }
+      const slotObj = slots.find(s => s.id === slotId);
+      if (slotObj && slotObj.maintenance) {
+        conflictBox.className = "alert alert-warning";
+        conflictBox.innerHTML = `<div><strong>Slot ${slotId} is under Maintenance.</strong></div>`;
+        conflictBox.classList.remove("hidden"); confirmBtn.disabled = true; return;
+      }
+      if (days > MAX_DAYS && !isAdmin) {
+        conflictBox.className = "alert alert-danger";
+        conflictBox.innerHTML = `<div><strong>Exceeds ${MAX_DAYS}-Day Limit:</strong> Your run is ${days.toFixed(1)} days (max ${MAX_DAYS} days).</div>`;
+        conflictBox.classList.remove("hidden"); confirmBtn.disabled = true; return;
+      }
+
+      const conflicts = findConflicts(slotId, startMs, endMs);
+      if (conflicts.length > 0) {
+        const c = conflicts[0], owner = getProfile(c.user_id);
+        const freeSlots = findFreeSlotsForRange(startMs, endMs);
+        const earliest = findEarliestOpenStart(slotId, durMs, startMs);
+        const canQueue = earliest && (earliest <= maxStartMs || isAdmin);
+        conflictBox.className = "alert alert-danger";
+        conflictBox.innerHTML = `
+          <div>
+            <strong>Cannot Book — Overlap on Slot ${slotId}:</strong> Overlaps with <strong>${escapeHtml(owner.full_name)}</strong> (${fmtDateTime(c.start)} → ${fmtDateTime(c.end)}).
+            <div class="alt-slots">
+              ${canQueue ? `<button type="button" class="btn btn-purple btn-sm" onclick="queueAfterRun(${slotId},${earliest},${durMs})">Pre-Book Slot ${slotId} Starting ${fmtDateTime(earliest)}</button>` : ""}
+              ${freeSlots.map(id => `<button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('bkSlot').value='${id}';validateBookingForm();">Switch to Slot ${id}</button>`).join("")}
+            </div>
+          </div>`;
+        conflictBox.classList.remove("hidden"); confirmBtn.disabled = true;
+      }
+    }
+
+    async function submitBooking(e) {
+      e.preventDefault();
+      const slotId = Number(document.getElementById("bkSlot").value);
+      const start = new Date(document.getElementById("bkStart").value).getTime();
+      const end = new Date(document.getElementById("bkEnd").value).getTime();
+      const plate = document.getElementById("bkPlate").value;
+      const objective = document.getElementById("bkObjective").value;
+      const channels = document.getElementById("bkChannels").value;
+      const interval = Number(document.getElementById("bkInterval").value);
+      const notes = document.getElementById("bkNotes").value.trim();
+
+      const btn = document.getElementById("confirmBookingBtn");
+      btn.disabled = true; btn.textContent = "Saving...";
+
+      const { error } = await sb.from("bookings").insert({
+        slot_id: slotId,
+        user_id: currentProfile.id,
+        start_time: new Date(start).toISOString(),
+        end_time: new Date(end).toISOString(),
+        plate_type: plate,
+        objective,
+        channels,
+        scan_interval_hours: interval,
+        notes
+      });
+
+      btn.disabled = false; btn.textContent = "Confirm Booking";
+      if (error) {
+        showToast("Booking blocked: " + (error.message.includes("no_slot_overlap") ? "Slot was just booked by another researcher!" : error.message));
+        await loadAllData();
+        validateBookingForm();
+        return;
+      }
+
+      const isPre = start > Date.now() + HOUR_MS;
+      await addNotification(
+        isPre ? "Pre-Booking Confirmed" : "Booking Confirmed",
+        `${isPre ? "Queued Pre-Booking" : "Confirmed"}: Slot ${slotId} (${((end - start) / DAY_MS).toFixed(1)} days)`,
+        `${fmtDateTime(start)} → ${fmtDateTime(end)} • ${plate}, ${objective}, ${channels}, every ${interval}h.`
+      );
+      closeModal("bookingModal");
+      await loadAllData();
+      showToast(`Slot ${slotId} ${isPre ? "pre-booked" : "booked"}!`);
+    }
+
+    function openDetails(bookingId) {
+      const b = bookings.find(x => x.id === bookingId);
+      if (!b) return;
+      const owner = getProfile(b.user_id), canManage = currentProfile.id === b.user_id || currentProfile.role === "admin";
+      document.getElementById("detailsTitle").textContent = `Slot ${b.slot_id} — ${owner.full_name}`;
+      document.getElementById("detailsBody").innerHTML = `
+        <div style="display:grid;gap:10px;font-size:13px;">
+          <div><strong>Researcher:</strong> ${escapeHtml(owner.full_name)} (${escapeHtml(owner.lab_name)})</div>
+          <div><strong>Email:</strong> <a href="mailto:${escapeHtml(owner.email)}">${escapeHtml(owner.email)}</a></div>
+          <div><strong>Schedule:</strong> ${fmtDateTime(b.start)} → ${fmtDateTime(b.end)} (${((b.end - b.start) / DAY_MS).toFixed(1)} days)</div>
+          <div><strong>Vessel:</strong> ${escapeHtml(b.plate_type)}</div>
+          <div><strong>Optics:</strong> ${escapeHtml(b.objective)} • ${escapeHtml(b.channels)}</div>
+          <div><strong>Scan Interval:</strong> Every ${b.scan_interval_hours} hours</div>
+          ${b.notes ? `<div><strong>Notes:</strong> ${escapeHtml(b.notes)}</div>` : ""}
+        </div>`;
+      document.getElementById("detailsFooter").innerHTML = `
+        <button class="btn btn-outline" onclick="closeModal('detailsModal')">Close</button>
+        ${canManage ? `<button class="btn btn-outline" onclick="closeModal('detailsModal');extendBooking('${b.id}',2)">Extend +2 Days</button>` : ""}
+        ${canManage ? `<button class="btn btn-danger" onclick="closeModal('detailsModal');endBookingEarly('${b.id}',${currentProfile.role === "admin" && currentProfile.id !== b.user_id})">End / Cancel Run</button>` : ""}`;
+      document.getElementById("detailsModal").classList.add("open");
+    }
+
+    async function endBookingEarly(bookingId, isAdminOverride = false) {
+      const b = bookings.find(x => x.id === bookingId);
+      if (!b) return;
+      const now = Date.now(), running = b.start <= now && b.end > now;
+      const patch = running ? { end_time: new Date(now).toISOString(), status: "completed" } : { status: "cancelled" };
+      const { error } = await sb.from("bookings").update(patch).eq("id", bookingId);
+      if (error) return showToast("Error: " + error.message);
+
+      await sb.rpc("notify_slot_waitlist", {
+        p_slot_id: b.slot_id,
+        p_subject: `Good News: Slot ${b.slot_id} Just Freed Early!`,
+        p_body: `${getProfile(b.user_id).full_name} ended their run early on Slot ${b.slot_id}. Open the portal to claim this window.`
+      });
+      await addNotification(isAdminOverride ? "Admin Override" : "Slot Released", `Slot ${b.slot_id} Released`, `Booking ended early and slot is now open.`);
+      await loadAllData();
+      showToast(`Slot ${b.slot_id} freed!`);
+    }
+
+    async function extendBooking(bookingId, extraDays) {
+      const b = bookings.find(x => x.id === bookingId);
+      if (!b) return;
+      const newEnd = b.end + extraDays * DAY_MS, totalDays = (newEnd - b.start) / DAY_MS;
+      if (totalDays > MAX_DAYS && currentProfile.role !== "admin") return showToast(`Max ${MAX_DAYS} days allowed.`);
+      const conflicts = findConflicts(b.slot_id, b.start, newEnd, b.id);
+      if (conflicts.length) return showToast(`Blocked: overlaps with ${getProfile(conflicts[0].user_id).full_name}'s queued run!`);
+      const { error } = await sb.from("bookings").update({ end_time: new Date(newEnd).toISOString() }).eq("id", bookingId);
+      if (error) return showToast("Extension blocked: " + error.message);
+      await addNotification("Run Extended", `Slot ${b.slot_id} Extended (+${extraDays}d)`, `New end: ${fmtDateTime(newEnd)}.`);
+      await loadAllData();
+      showToast(`Extended Slot ${b.slot_id} by +${extraDays} days.`);
+    }
+
+    async function toggleTraining(uid, approved) {
+      const { error } = await sb.from("profiles").update({ is_trained: approved }).eq("id", uid);
+      if (error) return showToast(error.message);
+      await loadAllData();
+      showToast(approved ? "User training approved!" : "User access revoked.");
+    }
+
+    async function toggleSlotMaint(slotId, maint) {
+      const { error } = await sb.from("slots").update({ maintenance: maint }).eq("id", slotId);
+      if (error) return showToast(error.message);
+      await loadAllData();
+    }
+
+    function exportCSV() {
+      const header = ["Slot,User,Lab,Start,End,DurationDays,Plate,Objective,Channels,ScanIntervalHours"];
+      const rows = bookings.map(b => {
+        const u = getProfile(b.user_id);
+        return [b.slot_id, `"${u.full_name}"`, `"${u.lab_name}"`, new Date(b.start).toISOString(), new Date(b.end).toISOString(), ((b.end - b.start) / DAY_MS).toFixed(2), `"${b.plate_type}"`, b.objective, `"${b.channels}"`, b.scan_interval_hours].join(",");
+      });
+      const blob = new Blob([header.concat(rows).join("\n")], { type: "text/csv" });
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = "incucyte-sx1-usage-log.csv"; a.click(); URL.revokeObjectURL(url);
+    }
+
+    initAuthAndLoad();
+  </script>
+</body>
+</html>
